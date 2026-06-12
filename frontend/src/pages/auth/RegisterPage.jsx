@@ -1,0 +1,317 @@
+import { useState } from 'react';
+import { useNavigate, Link } from 'react-router-dom';
+import { authAPI } from '../../api';
+import { useTheme } from '../../contexts/ThemeContext';
+import { Eye, EyeOff, QrCode, Loader2, UserPlus, GraduationCap, BookOpen, Sun, Moon } from 'lucide-react';
+import toast from 'react-hot-toast';
+
+const DEPARTMENTS = ['Computer Engineering', 'Information Technology', 'Mechanical Engineering', 'Civil Engineering', 'Electrical Engineering'];
+const DESIGNATIONS = ['Professor', 'Associate Professor', 'Assistant Professor', 'Lecturer', 'Senior Lecturer', 'Head of Department', 'Visiting Faculty'];
+
+export default function RegisterPage() {
+  const navigate = useNavigate();
+  const { isDark, toggleTheme } = useTheme();
+  const [role, setRole] = useState('student'); // 'student' | 'faculty'
+  const [showPw, setShowPw] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+
+  const [studentForm, setStudentForm] = useState({
+    name: '', email: '', password: '', enrollmentNo: '', department: '', semester: '', phone: '',
+  });
+
+  const [facultyForm, setFacultyForm] = useState({
+    name: '', email: '', password: '', facultyId: '', department: '', designation: '', phone: '',
+  });
+
+  const sf = (key) => (e) => setStudentForm({ ...studentForm, [key]: e.target.value });
+  const ff = (key) => (e) => setFacultyForm({ ...facultyForm, [key]: e.target.value });
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setError('');
+    setLoading(true);
+
+    try {
+      let response;
+      if (role === 'student') {
+        response = await authAPI.registerStudent(studentForm);
+      } else {
+        response = await authAPI.registerFaculty(facultyForm);
+      }
+
+      const { data } = response;
+      // Save token and user data
+      localStorage.setItem('attendx_token', data.token);
+      localStorage.setItem('attendx_user', JSON.stringify(data.user));
+      toast.success(data.message || 'Registration successful!');
+      // Redirect to dashboard
+      navigate(`/${data.user.role}/dashboard`);
+      // Reload to pick up auth state
+      window.location.reload();
+    } catch (err) {
+      const msg = err.response?.data?.message || 'Registration failed. Please try again.';
+      setError(msg);
+      toast.error(msg);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-slate-50 dark:bg-slate-900 flex transition-colors duration-200">
+      {/* Left panel */}
+      <div className="hidden lg:flex lg:w-1/2 bg-navy-900 flex-col justify-between p-12">
+        <div>
+          <div className="flex items-center gap-3 mb-12">
+            <div className="w-10 h-10 rounded-xl bg-primary-500 flex items-center justify-center">
+              <QrCode className="w-5 h-5 text-white" />
+            </div>
+            <div>
+              <div className="text-white font-bold text-lg leading-none">AttendX</div>
+              <div className="text-navy-400 text-xs mt-0.5">Smart Attendance System</div>
+            </div>
+          </div>
+
+          <h1 className="text-3xl font-bold text-white leading-tight mb-4">
+            Join AttendX<br />and manage your<br />attendance smarter.
+          </h1>
+          <p className="text-navy-300 text-sm leading-relaxed max-w-sm">
+            Register as a student or faculty member. Once registered, you can mark attendance via QR codes,
+            track your records, and manage everything from your dashboard.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-2 gap-4">
+          {[
+            { label: 'QR Code Attendance', value: '🔒 Secure' },
+            { label: 'GPS Verification', value: '📍 Location' },
+            { label: 'Real-time Tracking', value: '⚡ Instant' },
+            { label: 'Smart Reports', value: '📊 Analytics' },
+          ].map((s) => (
+            <div key={s.label} className="bg-navy-800 rounded-lg p-4">
+              <div className="text-2xl font-bold text-white">{s.value}</div>
+              <div className="text-navy-400 text-xs mt-1">{s.label}</div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Right panel – Registration Form */}
+      <div className="flex-1 flex items-center justify-center p-6 relative">
+        {/* Theme toggle */}
+        <button
+          onClick={toggleTheme}
+          className="absolute top-4 right-4 p-2 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
+          title={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+        >
+          {isDark ? <Sun className="w-5 h-5 text-amber-400" /> : <Moon className="w-5 h-5" />}
+        </button>
+        <div className="w-full max-w-md">
+          {/* Mobile logo */}
+          <div className="flex lg:hidden items-center gap-2 mb-8">
+            <div className="w-8 h-8 rounded-lg bg-primary-600 flex items-center justify-center">
+              <QrCode className="w-4 h-4 text-white" />
+            </div>
+            <span className="font-bold text-slate-800 dark:text-slate-100">AttendX</span>
+          </div>
+
+          <div className="mb-6">
+            <h2 className="text-2xl font-bold text-slate-800 dark:text-slate-100">Create your account</h2>
+            <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">Register as a student or faculty member to get started.</p>
+          </div>
+
+          {/* Role Toggle */}
+          <div className="flex gap-2 mb-6 p-1 bg-slate-100 dark:bg-slate-800 rounded-lg">
+            <button
+              type="button"
+              onClick={() => { setRole('student'); setError(''); }}
+              className={`flex-1 flex items-center justify-center gap-2 py-2.5 px-4 rounded-md text-sm font-medium transition-all ${
+                role === 'student'
+                  ? 'bg-white dark:bg-slate-700 text-primary-700 dark:text-primary-400 shadow-sm border border-slate-200 dark:border-slate-600'
+                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
+              }`}
+            >
+              <GraduationCap className="w-4 h-4" /> Student
+            </button>
+            <button
+              type="button"
+              onClick={() => { setRole('faculty'); setError(''); }}
+              className={`flex-1 flex items-center justify-center gap-2 py-2.5 px-4 rounded-md text-sm font-medium transition-all ${
+                role === 'faculty'
+                  ? 'bg-white dark:bg-slate-700 text-primary-700 dark:text-primary-400 shadow-sm border border-slate-200 dark:border-slate-600'
+                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
+              }`}
+            >
+              <BookOpen className="w-4 h-4" /> Faculty
+            </button>
+          </div>
+
+          <form onSubmit={handleSubmit} className="space-y-3">
+            {error && (
+              <div className="p-3 bg-danger-50 dark:bg-danger-500/10 border border-danger-200 dark:border-danger-500/30 rounded-md text-sm text-danger-700 dark:text-danger-500">
+                {error}
+              </div>
+            )}
+
+            {/* ===== STUDENT FORM ===== */}
+            {role === 'student' && (
+              <>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="form-group">
+                    <label className="label">Full Name *</label>
+                    <input id="reg-s-name" className="input" required placeholder="e.g. Ravi Rajput" value={studentForm.name} onChange={sf('name')} />
+                  </div>
+                  <div className="form-group">
+                    <label className="label">Email *</label>
+                    <input id="reg-s-email" className="input" type="email" required placeholder="student@email.com" value={studentForm.email} onChange={sf('email')} />
+                  </div>
+                </div>
+
+                <div className="form-group">
+                  <label className="label">Password *</label>
+                  <div className="relative">
+                    <input
+                      id="reg-s-pw"
+                      type={showPw ? 'text' : 'password'}
+                      className="input pr-10"
+                      required
+                      minLength={6}
+                      placeholder="Minimum 6 characters"
+                      value={studentForm.password}
+                      onChange={sf('password')}
+                    />
+                    <button type="button" onClick={() => setShowPw(!showPw)} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
+                      {showPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="form-group">
+                    <label className="label">Enrollment No. *</label>
+                    <input id="reg-s-enroll" className="input" required placeholder="e.g. 21CE101" value={studentForm.enrollmentNo} onChange={sf('enrollmentNo')} />
+                  </div>
+                  <div className="form-group">
+                    <label className="label">Phone</label>
+                    <input id="reg-s-phone" className="input" placeholder="10-digit number" value={studentForm.phone} onChange={sf('phone')} />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="form-group">
+                    <label className="label">Department *</label>
+                    <select id="reg-s-dept" className="input" required value={studentForm.department} onChange={sf('department')}>
+                      <option value="">Select Department</option>
+                      {DEPARTMENTS.map((d) => <option key={d} value={d}>{d}</option>)}
+                    </select>
+                  </div>
+                  <div className="form-group">
+                    <label className="label">Semester *</label>
+                    <select id="reg-s-sem" className="input" required value={studentForm.semester} onChange={sf('semester')}>
+                      <option value="">Select Semester</option>
+                      {[1,2,3,4,5,6,7,8].map((s) => <option key={s} value={s}>Semester {s}</option>)}
+                    </select>
+                  </div>
+                </div>
+              </>
+            )}
+
+            {/* ===== FACULTY FORM ===== */}
+            {role === 'faculty' && (
+              <>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="form-group">
+                    <label className="label">Full Name *</label>
+                    <input id="reg-f-name" className="input" required placeholder="e.g. Dr. Sharma" value={facultyForm.name} onChange={ff('name')} />
+                  </div>
+                  <div className="form-group">
+                    <label className="label">Email *</label>
+                    <input id="reg-f-email" className="input" type="email" required placeholder="faculty@email.com" value={facultyForm.email} onChange={ff('email')} />
+                  </div>
+                </div>
+
+                <div className="form-group">
+                  <label className="label">Password *</label>
+                  <div className="relative">
+                    <input
+                      id="reg-f-pw"
+                      type={showPw ? 'text' : 'password'}
+                      className="input pr-10"
+                      required
+                      minLength={6}
+                      placeholder="Minimum 6 characters"
+                      value={facultyForm.password}
+                      onChange={ff('password')}
+                    />
+                    <button type="button" onClick={() => setShowPw(!showPw)} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
+                      {showPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="form-group">
+                    <label className="label">Faculty ID *</label>
+                    <input id="reg-f-fid" className="input" required placeholder="e.g. FAC-001" value={facultyForm.facultyId} onChange={ff('facultyId')} />
+                  </div>
+                  <div className="form-group">
+                    <label className="label">Phone</label>
+                    <input id="reg-f-phone" className="input" placeholder="10-digit number" value={facultyForm.phone} onChange={ff('phone')} />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="form-group">
+                    <label className="label">Department *</label>
+                    <select id="reg-f-dept" className="input" required value={facultyForm.department} onChange={ff('department')}>
+                      <option value="">Select Department</option>
+                      {DEPARTMENTS.map((d) => <option key={d} value={d}>{d}</option>)}
+                    </select>
+                  </div>
+                  <div className="form-group">
+                    <label className="label">Designation *</label>
+                    <select id="reg-f-desig" className="input" required value={facultyForm.designation} onChange={ff('designation')}>
+                      <option value="">Select Designation</option>
+                      {DESIGNATIONS.map((d) => <option key={d} value={d}>{d}</option>)}
+                    </select>
+                  </div>
+                </div>
+              </>
+            )}
+
+            <button
+              id="register-submit"
+              type="submit"
+              disabled={loading}
+              className="btn-primary w-full btn-lg"
+            >
+              {loading ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  Creating Account...
+                </>
+              ) : (
+                <>
+                  <UserPlus className="w-4 h-4" />
+                  Register as {role === 'student' ? 'Student' : 'Faculty'}
+                </>
+              )}
+            </button>
+          </form>
+
+          <p className="text-sm text-center mt-6 text-slate-500 dark:text-slate-400">
+            Already have an account?{' '}
+            <Link to="/login" className="text-primary-600 dark:text-primary-400 font-semibold hover:text-primary-700 dark:hover:text-primary-300 transition-colors">
+              Sign In
+            </Link>
+          </p>
+
+          <p className="text-xs text-slate-400 dark:text-slate-500 text-center mt-6">
+            © {new Date().getFullYear()} AttendX – Smart Attendance Management System
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}
