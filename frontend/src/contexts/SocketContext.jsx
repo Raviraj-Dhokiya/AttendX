@@ -9,8 +9,12 @@ export const SocketProvider = ({ children }) => {
   const socketRef = useRef(null);
   const [connected, setConnected] = useState(false);
 
+  const userId = user?.id;
+  const userRole = user?.role;
+  const userProfileId = user?.profile?._id;
+
   useEffect(() => {
-    if (!isAuthenticated || !user) return;
+    if (!isAuthenticated || !userId) return;
 
     const socket = io('/', {
       transports: ['websocket', 'polling'],
@@ -24,10 +28,10 @@ export const SocketProvider = ({ children }) => {
     socket.on('connect', () => {
       setConnected(true);
       // Join personal notification room
-      socket.emit('join_user_room', user.id);
+      socket.emit('join_user_room', userId);
       // Faculty specific room
-      if (user.role === 'faculty' && user.profile?._id) {
-        socket.emit('join_faculty_room', user.profile._id);
+      if (userRole === 'faculty' && userProfileId) {
+        socket.emit('join_faculty_room', userProfileId);
       }
     });
 
@@ -42,7 +46,7 @@ export const SocketProvider = ({ children }) => {
       socketRef.current = null;
       setConnected(false);
     };
-  }, [isAuthenticated, user]);
+  }, [isAuthenticated, userId, userRole, userProfileId]);
 
   return (
     <SocketContext.Provider value={{ socket: socketRef.current, connected }}>

@@ -22,36 +22,13 @@ export default function SessionPage() {
 
   const [form, setForm] = useState({ subjectId: '', classroom: 'CS-101', semester: '3', department: 'Computer Engineering' });
 
-  useEffect(() => {
-    // Load subjects
-    adminAPI.getSubjects().then((r) => setSubjects(r.data.data)).catch(() => {});
-
-    // Check for existing active session
-    facultyAPI.getActiveSession().then((r) => {
-      if (r.data.data) {
-        const { session: s, qrImage: qi, qrExpiresAt: exp } = r.data.data;
-        setSession(s);
-        setQrImage(qi);
-        setQrExpiresAt(new Date(exp));
-        setStep('active');
-        loadAttendance(s.sessionId);
-      }
-    });
-
-    return () => {
-      clearInterval(timerRef.current);
-      clearInterval(refreshRef.current);
-      socketRef.current?.disconnect();
-    };
-  }, []);
-
-  const loadAttendance = async (sessionId) => {
+  const loadAttendance = useCallback(async (sessionId) => {
     try {
       const { data } = await facultyAPI.getSessionAttendance(sessionId);
       setAttendanceList(data.data.attendance);
       setPresent(data.data.stats.present);
     } catch {}
-  };
+  }, []);
 
   const startCountdown = useCallback((expiresAt) => {
     clearInterval(timerRef.current);
@@ -86,6 +63,39 @@ export default function SessionPage() {
       startCountdown(expiresAt);
     });
   }, [startCountdown]);
+
+  useEffect(() => {
+    // Load subjects
+    adminAPI.getSubjects().then((r) => setSubjects(r.data.data)).catch(() => {});
+
+    // Check for existing active session
+    facultyAPI.getActiveSession().then((r) => {
+      if (r.data.data) {
+        const { session: s, qrImage: qi, qrExpiresAt: exp } = r.data.data;
+        setSession(s);
+        setQrImage(qi);
+        setQrExpiresAt(new Date(exp));
+        setStep('active');
+        loadAttendance(s.sessionId);
+        setupSocketForSession(s.sessionId, s.faculty);
+        startCountdown(exp);
+
+        // Auto-refresh QR every 60 seconds
+        clearInterval(refreshRef.current);
+        refreshRef.current = setInterval(async () => {
+          try {
+            await facultyAPI.refreshQR(s.sessionId);
+          } catch {}
+        }, 60000);
+      }
+    });
+
+    return () => {
+      clearInterval(timerRef.current);
+      clearInterval(refreshRef.current);
+      socketRef.current?.disconnect();
+    };
+  }, [loadAttendance, setupSocketForSession, startCountdown]);
 
   const handleStartSession = async (e) => {
     e.preventDefault();
