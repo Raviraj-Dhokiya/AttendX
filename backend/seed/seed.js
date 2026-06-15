@@ -52,6 +52,7 @@ const seed = async () => {
       email: 'admin@attendx.com',
       password: 'Admin@123',
       role: 'admin',
+      isVerified: true,
     });
 
     // Create Faculty
@@ -64,7 +65,7 @@ const seed = async () => {
 
     const facultyProfiles = [];
     for (const f of facultyData) {
-      const user = await User.create({ name: f.name, email: f.email, password: f.password, role: 'faculty' });
+      const user = await User.create({ name: f.name, email: f.email, password: f.password, role: 'faculty', isVerified: true });
       const faculty = await Faculty.create({
         userId: user._id,
         facultyId: f.facultyId,
@@ -124,7 +125,7 @@ const seed = async () => {
 
     const studentProfiles = [];
     for (const s of studentData) {
-      const user = await User.create({ name: s.name, email: s.email, password: 'Student@123', role: 'student' });
+      const user = await User.create({ name: s.name, email: s.email, password: 'Student@123', role: 'student', isVerified: true });
       const student = await Student.create({
         userId: user._id,
         enrollmentNo: s.enrollmentNo,
@@ -135,38 +136,7 @@ const seed = async () => {
       studentProfiles.push({ ...student.toObject(), user });
     }
 
-    // Create a demo student with easy login
-    const demoStudentUser = await User.create({
-      name: 'Demo Student',
-      email: 'student@attendx.com',
-      password: 'Student@123',
-      role: 'student',
-    });
-    const demoStudent = await Student.create({
-      userId: demoStudentUser._id,
-      enrollmentNo: 'CE2021000',
-      department: 'Computer Engineering',
-      semester: 3,
-      phone: '9876543200',
-    });
-    studentProfiles.push({ ...demoStudent.toObject(), user: demoStudentUser });
-
     console.log(`✅ Created ${studentProfiles.length} students`);
-
-    // Create demo faculty login
-    const demoFacultyLogin = await User.create({
-      name: 'Demo Faculty',
-      email: 'faculty@attendx.com',
-      password: 'Faculty@123',
-      role: 'faculty',
-    });
-    await Faculty.create({
-      userId: demoFacultyLogin._id,
-      facultyId: 'FAC000',
-      department: 'Computer Engineering',
-      designation: 'Assistant Professor',
-      phone: '9876543100',
-    });
 
     // Generate historical attendance data for the last 30 days
     console.log('📊 Generating historical attendance data...');
@@ -225,25 +195,12 @@ const seed = async () => {
         message: 'System is ready. All modules have been initialized successfully.',
         type: 'general',
       },
-      {
-        user: demoFacultyLogin._id,
-        title: 'Welcome, Demo Faculty!',
-        message: 'Your faculty account is ready. You can start creating attendance sessions.',
-        type: 'general',
-      },
-      {
-        user: demoStudentUser._id,
-        title: 'Welcome, Demo Student!',
-        message: 'Your student account is ready. You can scan QR codes to mark your attendance.',
-        type: 'general',
-      },
     ]);
 
     console.log('\n✅ ======= SEED COMPLETE =======');
     console.log('📋 Login Credentials:');
     console.log('   Admin:   admin@attendx.com    / Admin@123');
-    console.log('   Faculty: faculty@attendx.com  / Faculty@123');
-    console.log('   Student: student@attendx.com  / Student@123');
+    console.log('   Note: Register students and faculty manually to test email verification.');
     console.log('================================\n');
 
     process.exit(0);

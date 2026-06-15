@@ -19,25 +19,25 @@ export default function LoginPage() {
     setError('');
     setLoading(true);
     try {
+      console.log('[LoginPage] Attempting login with email:', form.email);
       const data = await login(form.email, form.password);
+      console.log('[LoginPage] Login success data:', data);
       toast.success(`Welcome back, ${data.user.name}!`);
       navigate(`/${data.user.role}/dashboard`);
     } catch (err) {
-      setError(err.response?.data?.message || 'Login failed. Please try again.');
+      console.error('[LoginPage] Login catch error block:', err);
+      if (err.response?.data?.isUnverified) {
+        console.log('[LoginPage] Redirecting to /register because user is unverified');
+        toast.error('Email not verified. Redirecting to verification...');
+        navigate('/register');
+      } else {
+        const errMsg = err.response?.data?.message || 'Login failed. Please try again.';
+        console.log('[LoginPage] Setting error message to:', errMsg);
+        setError(errMsg);
+      }
     } finally {
       setLoading(false);
     }
-  };
-
-  const demoLogins = [
-    { role: 'Admin', email: 'admin@attendx.com', password: 'Admin@123' },
-    { role: 'Faculty', email: 'faculty@attendx.com', password: 'Faculty@123' },
-    { role: 'Student', email: 'student@attendx.com', password: 'Student@123' },
-  ];
-
-  const fillDemo = (email, password) => {
-    setForm({ email, password });
-    setError('');
   };
 
   return (
@@ -104,21 +104,7 @@ export default function LoginPage() {
             <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">Enter your credentials to access the portal.</p>
           </div>
 
-          {/* Demo quick login */}
-          <div className="mb-6 p-4 bg-slate-100 dark:bg-slate-800 rounded-lg border border-slate-200 dark:border-slate-700">
-            <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-3">Quick Demo Login</p>
-            <div className="flex gap-2 flex-wrap">
-              {demoLogins.map((d) => (
-                <button
-                  key={d.role}
-                  onClick={() => fillDemo(d.email, d.password)}
-                  className="px-3 py-1.5 text-xs font-medium bg-white dark:bg-slate-700 border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200 rounded-md hover:bg-primary-50 hover:border-primary-300 hover:text-primary-700 dark:hover:bg-primary-500/10 dark:hover:border-primary-500 dark:hover:text-primary-400 transition-colors"
-                >
-                  {d.role}
-                </button>
-              ))}
-            </div>
-          </div>
+
 
           <form onSubmit={handleSubmit} className="space-y-4">
             {error && (

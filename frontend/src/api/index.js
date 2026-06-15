@@ -4,6 +4,8 @@ export const authAPI = {
   login: (data) => api.post('/auth/login', data),
   registerStudent: (data) => api.post('/auth/register/student', data),
   registerFaculty: (data) => api.post('/auth/register/faculty', data),
+  verifyEmail: (data) => api.post('/auth/verify-email', data),
+  resendOTP: (data) => api.post('/auth/resend-otp', data),
   getMe: () => api.get('/auth/me'),
   changePassword: (data) => api.put('/auth/change-password', data),
 };

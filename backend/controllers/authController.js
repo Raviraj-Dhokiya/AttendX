@@ -2,6 +2,7 @@ const User = require('../models/User');
 const Student = require('../models/Student');
 const Faculty = require('../models/Faculty');
 const { generateToken } = require('../middlewares/auth');
+const { sendVerificationEmail } = require('../services/mailService');
 
 /**
  * @route   POST /api/auth/login
@@ -25,6 +26,30 @@ const login = async (req, res, next) => {
 
     if (!user.isActive) {
       return res.status(401).json({ success: false, message: 'Account is deactivated. Contact admin.' });
+    }
+
+    if (!user.isVerified) {
+      // Re-generate and send new OTP
+      const otp = Math.floor(100000 + Math.random() * 900000).toString();
+      const otpExpires = new Date(Date.now() + 10 * 60 * 1000);
+      user.verificationOTP = otp;
+      user.verificationOTPExpires = otpExpires;
+      await user.save({ validateBeforeSave: false });
+
+      let previewUrl = null;
+      try {
+        previewUrl = await sendVerificationEmail(user.email, user.name, otp);
+      } catch (err) {
+        console.error('Failed to send unverified login email:', err.message);
+      }
+
+      return res.status(401).json({
+        success: false,
+        isUnverified: true,
+        message: 'Your email address is not verified. A new OTP has been sent to your email.',
+        email: user.email,
+        previewUrl,
+      });
     }
 
     // Update last login
@@ -91,8 +116,20 @@ const registerStudent = async (req, res, next) => {
       return res.status(400).json({ success: false, message: 'This enrollment number is already registered.' });
     }
 
+    // Generate OTP
+    const otp = Math.floor(100000 + Math.random() * 900000).toString();
+    const otpExpires = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes
+
     // Create user account
-    const user = await User.create({ name, email, password, role: 'student' });
+    const user = await User.create({
+      name,
+      email,
+      password,
+      role: 'student',
+      isVerified: false,
+      verificationOTP: otp,
+      verificationOTPExpires: otpExpires,
+    });
 
     // Create student profile
     const student = await Student.create({
@@ -103,20 +140,18 @@ const registerStudent = async (req, res, next) => {
       phone: phone || undefined,
     });
 
-    const token = generateToken(user._id);
-    const profile = await Student.findById(student._id);
+    let previewUrl = null;
+    try {
+      previewUrl = await sendVerificationEmail(user.email, user.name, otp);
+    } catch (mailErr) {
+      console.error('Failed to send registration email:', mailErr.message);
+    }
 
     res.status(201).json({
       success: true,
-      message: 'Student registered successfully! You can now login.',
-      token,
-      user: {
-        id: user._id,
-        name: user.name,
-        email: user.email,
-        role: user.role,
-        profile,
-      },
+      message: 'Student registered successfully! Verification OTP code has been sent to your email address.',
+      email: user.email,
+      previewUrl,
     });
   } catch (error) {
     console.error('registerStudent error:', error);
@@ -157,8 +192,20 @@ const registerFaculty = async (req, res, next) => {
       return res.status(400).json({ success: false, message: 'This Faculty ID is already in use.' });
     }
 
+    // Generate OTP
+    const otp = Math.floor(100000 + Math.random() * 900000).toString();
+    const otpExpires = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes
+
     // Create user account
-    const user = await User.create({ name, email, password, role: 'faculty' });
+    const user = await User.create({
+      name,
+      email,
+      password,
+      role: 'faculty',
+      isVerified: false,
+      verificationOTP: otp,
+      verificationOTPExpires: otpExpires,
+    });
 
     // Create faculty profile
     const faculty = await Faculty.create({
@@ -169,12 +216,71 @@ const registerFaculty = async (req, res, next) => {
       phone: phone || undefined,
     });
 
-    const token = generateToken(user._id);
-    const profile = await Faculty.findById(faculty._id);
+    let previewUrl = null;
+    try {
+      previewUrl = await sendVerificationEmail(user.email, user.name, otp);
+    } catch (mailErr) {
+      console.error('Failed to send registration email:', mailErr.message);
+    }
 
     res.status(201).json({
       success: true,
-      message: 'Faculty registered successfully! You can now login.',
+      message: 'Faculty registered successfully! Verification OTP code has been sent to your email address.',
+      email: user.email,
+      previewUrl,
+    });
+  } catch (error) {
+    console.error('registerFaculty error:', error);
+    next(error);
+  }
+};
+
+/**
+ * @route   POST /api/auth/verify-email
+ * @desc    Verify email address with 6-digit OTP code
+ * @access  Public
+ */
+const verifyEmail = async (req, res, next) => {
+  try {
+    const { email, otp } = req.body;
+
+    if (!email || !otp) {
+      return res.status(400).json({ success: false, message: 'Please provide email and verification OTP.' });
+    }
+
+    const user = await User.findOne({ email: email.toLowerCase() });
+
+    if (!user) {
+      return res.status(404).json({ success: false, message: 'User not found.' });
+    }
+
+    if (user.isVerified) {
+      return res.status(400).json({ success: false, message: 'Email is already verified.' });
+    }
+
+    if (user.verificationOTP !== otp || user.verificationOTPExpires < new Date()) {
+      return res.status(400).json({ success: false, message: 'Invalid or expired verification OTP.' });
+    }
+
+    // Mark as verified
+    user.isVerified = true;
+    user.verificationOTP = undefined;
+    user.verificationOTPExpires = undefined;
+    await user.save({ validateBeforeSave: false });
+
+    // Fetch role-specific profile
+    let profile = null;
+    if (user.role === 'student') {
+      profile = await Student.findOne({ userId: user._id });
+    } else if (user.role === 'faculty') {
+      profile = await Faculty.findOne({ userId: user._id });
+    }
+
+    const token = generateToken(user._id);
+
+    res.status(200).json({
+      success: true,
+      message: 'Email verified successfully! You are now logged in.',
       token,
       user: {
         id: user._id,
@@ -185,7 +291,54 @@ const registerFaculty = async (req, res, next) => {
       },
     });
   } catch (error) {
-    console.error('registerFaculty error:', error);
+    next(error);
+  }
+};
+
+/**
+ * @route   POST /api/auth/resend-otp
+ * @desc    Generate and send a new verification OTP
+ * @access  Public
+ */
+const resendOTP = async (req, res, next) => {
+  try {
+    const { email } = req.body;
+
+    if (!email) {
+      return res.status(400).json({ success: false, message: 'Please provide your email address.' });
+    }
+
+    const user = await User.findOne({ email: email.toLowerCase() });
+
+    if (!user) {
+      return res.status(404).json({ success: false, message: 'User not found.' });
+    }
+
+    if (user.isVerified) {
+      return res.status(400).json({ success: false, message: 'This account is already verified.' });
+    }
+
+    // Generate new OTP
+    const otp = Math.floor(100000 + Math.random() * 900000).toString();
+    const otpExpires = new Date(Date.now() + 10 * 60 * 1000);
+
+    user.verificationOTP = otp;
+    user.verificationOTPExpires = otpExpires;
+    await user.save({ validateBeforeSave: false });
+
+    let previewUrl = null;
+    try {
+      previewUrl = await sendVerificationEmail(user.email, user.name, otp);
+    } catch (mailErr) {
+      console.error('Failed to send OTP resend email:', mailErr.message);
+    }
+
+    res.status(200).json({
+      success: true,
+      message: 'A new verification OTP has been sent to your email.',
+      previewUrl,
+    });
+  } catch (error) {
     next(error);
   }
 };
@@ -246,4 +399,4 @@ const changePassword = async (req, res, next) => {
   }
 };
 
-module.exports = { login, registerStudent, registerFaculty, getMe, changePassword };
+module.exports = { login, registerStudent, registerFaculty, getMe, changePassword, verifyEmail, resendOTP };

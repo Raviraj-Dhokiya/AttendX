@@ -19,7 +19,16 @@ api.interceptors.request.use((config) => {
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error.response?.status === 401) {
+    console.log('[Axios Interceptor Error]', {
+      status: error.response?.status,
+      url: error.config?.url,
+      method: error.config?.method,
+      data: error.response?.data
+    });
+    const isPublicAuthRoute = error.config?.url?.includes('/auth/') && !error.config?.url?.includes('/auth/me');
+    console.log('[Axios Interceptor Error] isPublicAuthRoute:', isPublicAuthRoute);
+    if (error.response?.status === 401 && !isPublicAuthRoute) {
+      console.log('[Axios Interceptor Error] Redirecting to /login due to 401');
       localStorage.removeItem('attendx_token');
       localStorage.removeItem('attendx_user');
       window.location.href = '/login';

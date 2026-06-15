@@ -1,48 +1,47 @@
-import { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import { createContext, useContext, useEffect, useCallback } from 'react';
+import { useDispatch, useSelector } from 'react-redux';
+import { loginUser, logoutUser, setVerifiedUser } from '../store/authSlice';
 import { authAPI } from '../api';
 
 const AuthContext = createContext(null);
 
 export const AuthProvider = ({ children }) => {
-  const [user, setUser] = useState(() => {
-    const stored = localStorage.getItem('attendx_user');
-    return stored ? JSON.parse(stored) : null;
-  });
-  const [token, setToken] = useState(() => localStorage.getItem('attendx_token'));
-  const [loading, setLoading] = useState(true);
+  const dispatch = useDispatch();
+  const { user, token, loading } = useSelector((state) => state.auth);
 
   // Verify token on mount
   useEffect(() => {
     const verify = async () => {
-      if (token) {
+      const savedToken = localStorage.getItem('attendx_token');
+      if (savedToken) {
         try {
           const { data } = await authAPI.getMe();
-          setUser(data.user);
-          localStorage.setItem('attendx_user', JSON.stringify(data.user));
+          dispatch(setVerifiedUser({ user: data.user, token: savedToken }));
         } catch {
-          logout();
+          dispatch(logoutUser());
         }
       }
-      setLoading(false);
     };
     verify();
-  }, []);
+  }, [dispatch]);
 
   const login = useCallback(async (email, password) => {
-    const { data } = await authAPI.login({ email, password });
-    setToken(data.token);
-    setUser(data.user);
-    localStorage.setItem('attendx_token', data.token);
-    localStorage.setItem('attendx_user', JSON.stringify(data.user));
-    return data;
-  }, []);
+    const resultAction = await dispatch(loginUser({ email, password }));
+    if (loginUser.fulfilled.match(resultAction)) {
+      return resultAction.payload;
+    } else {
+      // Check if rejection has a payload containing custom fields (like unverified details)
+      const errPayload = resultAction.payload;
+      if (errPayload && typeof errPayload === 'object' && errPayload.isUnverified) {
+        throw { response: { data: errPayload } };
+      }
+      throw { response: { data: { message: errPayload || 'Login failed.' } } };
+    }
+  }, [dispatch]);
 
   const logout = useCallback(() => {
-    setToken(null);
-    setUser(null);
-    localStorage.removeItem('attendx_token');
-    localStorage.removeItem('attendx_user');
-  }, []);
+    dispatch(logoutUser());
+  }, [dispatch]);
 
   return (
     <AuthContext.Provider value={{ user, token, loading, login, logout, isAuthenticated: !!token }}>
